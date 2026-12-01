@@ -1,0 +1,13 @@
+level,metric,kind,value,worst_group,best_group,flag
+sex,error_rate,gap,0.11080336052045855,sex=Male,sex=Female,True
+sex,tpr,gap,0.11634283228250358,sex=Female,sex=Male,True
+sex,fpr,gap,0.07892201673838746,sex=Male,sex=Female,True
+sex,selection_rate,ratio,0.3061579436932546,sex=Female,sex=Male,True
+race,error_rate,gap,0.1001752405424427,race=White,race=Amer-Indian-Eskimo,True
+race,tpr,gap,0.42630185348631955,race=Other,race=Asian-Pac-Islander,True
+race,fpr,gap,0.07886779513077091,race=Asian-Pac-Islander,race=Amer-Indian-Eskimo,True
+race,selection_rate,ratio,0.2750877192982456,race=Other,race=Asian-Pac-Islander,True
+sex x race,error_rate,gap,0.15837913783119262,sex=Male & race=White,sex=Male & race=Amer-Indian-Eskimo,True
+sex x race,tpr,gap,0.7777777777777778,sex=Female & race=Other,sex=Male & race=Amer-Indian-Eskimo,True
+sex x race,fpr,gap,0.12399405719945525,sex=Male & race=Asian-Pac-Islander,sex=Female & race=Black,True
+sex x race,selection_rate,ratio,0.07505980861244019,sex=Female & race=Other,sex=Male & race=Asian-Pac-Islander,True
