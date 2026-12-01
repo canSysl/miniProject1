@@ -15,7 +15,7 @@ from fairlearn.metrics import (MetricFrame, false_positive_rate, selection_rate,
                                true_positive_rate)
 from sklearn.metrics import accuracy_score
 
-import intersectional_audit as audit
+import faircheck as audit
 
 ATTRS = ["sex", "race"]
 METRICS = {

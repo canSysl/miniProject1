@@ -1,4 +1,4 @@
-"""Controlled check of the intersectional audit: does it find a gap we inject on purpose?
+"""Controlled check of FairCheck: does the intersectional audit find a gap we inject on purpose?
 
 We simulate predictions for two binary attributes (A/B and X/Y, four equal
 subgroups) with a base error rate of 10%, then add `delta` extra error only in
@@ -15,7 +15,7 @@ import argparse
 import numpy as np
 import pandas as pd
 
-import intersectional_audit
+import faircheck
 
 
 def simulate(n, delta, seed, base_error=0.10):
@@ -40,8 +40,8 @@ def main() -> None:
     for delta in [0.0, 0.025, 0.05, 0.10, 0.20]:
         single = inter = 0
         for seed in range(args.runs):
-            table = intersectional_audit.group_table(simulate(args.n, delta, seed), "y", "p", ["a", "b"])
-            gaps = intersectional_audit.disparities(table, max_gap=args.max_gap)
+            table = faircheck.group_table(simulate(args.n, delta, seed), "y", "p", ["a", "b"])
+            gaps = faircheck.disparities(table, max_gap=args.max_gap)
             err = gaps[gaps["metric"] == "error_rate"].set_index("level")["flag"]
             single += bool(err.get("a", False) or err.get("b", False))
             inter += bool(err.get("a x b", False))

@@ -1,4 +1,4 @@
-# Intersectional audit report
+# FairCheck audit report
 
 Settings: model=logreg, min_n=30, min_count=10, max_gap=0.05, min_ratio=0.8, bootstrap=300, seed=42
 

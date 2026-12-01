@@ -2,7 +2,7 @@
 
 Downloads Adult (OpenML id "adult", version 2, CC BY 4.0), trains a logistic
 regression and a decision tree, saves test-set predictions, and runs the
-intersectional audit on sex, race and their intersection. Each model is audited
+FairCheck audit on sex, race and their intersection. Each model is audited
 twice: with the group-size rule only (min_count=1, the Upload #2 behaviour) and
 with the metric-specific minimum count (min_count=10), with bootstrap intervals.
 
@@ -22,7 +22,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
-import intersectional_audit as audit
+import faircheck as audit
 
 SEED = 42
 OUT = Path("results")

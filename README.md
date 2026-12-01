@@ -1,8 +1,11 @@
-# Intersectional Audit Toolkit
+# FairCheck: an intersectional performance audit toolkit
 
 A small, reusable test suite for checking performance differences of a binary
 classifier across groups and their intersections (for example sex x race).
 SEN3999 Mini Project, Fall 2026-2027.
+
+The name is short for "fairness check". FairCheck measures differences between
+groups; it does not certify that a model is fair (see `INTERPRETING.md`).
 
 Authors: Kadircan Soysal (2101945), Mervan Ay (2103574)
 
@@ -20,9 +23,9 @@ pip install -r requirements.txt
 
 | File | Purpose |
 |---|---|
-| `intersectional_audit.py` | The toolkit (library functions and command-line interface) |
+| `faircheck.py` | The toolkit (library functions and command-line interface) |
 | `INTERPRETING.md` | How to read a report, with a checklist |
-| `tests/test_intersectional_audit.py` | Unit tests (17 tests) |
+| `tests/test_faircheck.py` | Unit tests (17 tests) |
 | `gap_detection_experiment.py` | Controlled simulation: is an injected subgroup gap detected? |
 | `adult_case_study.py` | Case study on the UCI Adult dataset (downloads it from OpenML) |
 | `crosscheck_fairlearn.py` | Compares our group metrics with Fairlearn's `MetricFrame` |
@@ -34,7 +37,7 @@ Your CSV needs one column with the true label (0/1), one with the prediction (0/
 and one column per group attribute.
 
 ```
-python intersectional_audit.py results/adult_logreg_predictions.csv --label y_true --pred y_pred --attrs sex race --bootstrap 200 -o report.md
+python faircheck.py results/adult_logreg_predictions.csv --label y_true --pred y_pred --attrs sex race --bootstrap 200 -o report.md
 ```
 
 The command prints a Markdown report and exits with code 1 if any check is

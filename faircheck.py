@@ -1,4 +1,4 @@
-"""intersectional_audit: disaggregated and intersectional performance audit for binary classifiers.
+"""FairCheck: disaggregated and intersectional performance audit for binary classifiers.
 
 Following Gender Shades (Buolamwini & Gebru, 2018) and the disaggregated
 evaluation recommended by Model Cards (Mitchell et al., 2019), the audit reports
@@ -6,7 +6,7 @@ performance for every single attribute AND for every intersection of attributes,
 because a gap that hides in the single-attribute view can appear in a subgroup.
 
 Usage:
-    python intersectional_audit.py predictions.csv --label y_true --pred y_pred --attrs sex race
+    python faircheck.py predictions.csv --label y_true --pred y_pred --attrs sex race
                         [--min-n 30] [--min-count 10] [--max-gap 0.05] [--min-ratio 0.8]
                         [--bootstrap 200] [--seed 0] [-o report.md]
 """
@@ -158,7 +158,7 @@ def build_report(table: pd.DataFrame, gaps: pd.DataFrame, settings: dict) -> str
     if "uncertain" in gaps:
         result += f"; uncertain, i.e. interval contains the threshold: {int(gaps['uncertain'].sum())}"
     parts = [
-        "# Intersectional audit report",
+        "# FairCheck audit report",
         "Settings: " + ", ".join(f"{k}={v}" for k, v in settings.items()),
         result + ")",
         "## Group metrics", markdown_table(table),
@@ -177,7 +177,7 @@ def build_report(table: pd.DataFrame, gaps: pd.DataFrame, settings: dict) -> str
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="intersectional_audit", description="Disaggregated and intersectional audit.")
+    parser = argparse.ArgumentParser(prog="faircheck", description="FairCheck: disaggregated and intersectional audit.")
     parser.add_argument("csv", help="CSV with true labels, predictions and group attributes")
     parser.add_argument("--label", required=True)
     parser.add_argument("--pred", required=True)

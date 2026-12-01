@@ -11,7 +11,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import intersectional_audit  # noqa: E402
+import faircheck  # noqa: E402
 
 
 def toy_frame():
@@ -26,7 +26,7 @@ def toy_frame():
 
 class RatesTests(unittest.TestCase):
     def test_hand_computed_rates(self):
-        r = intersectional_audit.rates([1, 1, 0, 0], [1, 0, 1, 0])
+        r = faircheck.rates([1, 1, 0, 0], [1, 0, 1, 0])
         self.assertEqual(r["n"], 4)
         self.assertEqual(r["positives"], 2)
         self.assertAlmostEqual(r["error_rate"], 0.5)
@@ -35,7 +35,7 @@ class RatesTests(unittest.TestCase):
         self.assertAlmostEqual(r["selection_rate"], 0.5)
 
     def test_undefined_rates_are_nan(self):
-        r = intersectional_audit.rates([0, 0], [0, 1])
+        r = faircheck.rates([0, 0], [0, 1])
         self.assertTrue(math.isnan(r["tpr"]))
         self.assertAlmostEqual(r["fpr"], 0.5)
 
@@ -44,7 +44,7 @@ class RatesTests(unittest.TestCase):
         y = [1, 0, 1, 1, 0, 0, 1, 0, 1, 0]
         p = [1, 1, 0, 1, 0, 0, 1, 1, 0, 0]
         tn, fp, fn, tp = confusion_matrix(y, p).ravel()
-        r = intersectional_audit.rates(y, p)
+        r = faircheck.rates(y, p)
         self.assertAlmostEqual(r["tpr"], tp / (tp + fn))
         self.assertAlmostEqual(r["fpr"], fp / (fp + tn))
         self.assertAlmostEqual(r["error_rate"], (fp + fn) / len(y))
@@ -52,75 +52,75 @@ class RatesTests(unittest.TestCase):
 
 class GroupTableTests(unittest.TestCase):
     def test_contains_overall_single_and_intersectional_groups(self):
-        table = intersectional_audit.group_table(toy_frame(), "y", "p", ["sex", "race"], min_n=1)
+        table = faircheck.group_table(toy_frame(), "y", "p", ["sex", "race"], min_n=1)
         self.assertEqual(list(table["level"].unique()), ["overall", "sex", "race", "sex x race"])
         self.assertEqual(len(table), 1 + 2 + 2 + 4)
         self.assertIn("sex=B & race=X", set(table["group"]))
 
     def test_group_values(self):
-        table = intersectional_audit.group_table(toy_frame(), "y", "p", ["sex"], min_n=1).set_index("group")
+        table = faircheck.group_table(toy_frame(), "y", "p", ["sex"], min_n=1).set_index("group")
         self.assertAlmostEqual(table.loc["sex=A", "error_rate"], 0.25)
         self.assertAlmostEqual(table.loc["sex=B", "error_rate"], 0.5)
 
     def test_small_groups_are_marked(self):
-        table = intersectional_audit.group_table(toy_frame(), "y", "p", ["sex", "race"], min_n=3)
+        table = faircheck.group_table(toy_frame(), "y", "p", ["sex", "race"], min_n=3)
         self.assertTrue(table.loc[table["level"] == "sex x race", "small"].all())
         self.assertFalse(table.loc[table["level"] == "sex", "small"].any())
 
 
 class DisparityTests(unittest.TestCase):
     def test_gap_and_flag(self):
-        table = intersectional_audit.group_table(toy_frame(), "y", "p", ["sex"], min_n=1)
-        gaps = intersectional_audit.disparities(table, max_gap=0.2).set_index("metric")
+        table = faircheck.group_table(toy_frame(), "y", "p", ["sex"], min_n=1)
+        gaps = faircheck.disparities(table, max_gap=0.2).set_index("metric")
         self.assertAlmostEqual(gaps.loc["error_rate", "value"], 0.25)
         self.assertEqual(gaps.loc["error_rate", "worst_group"], "sex=B")
         self.assertTrue(gaps.loc["error_rate", "flag"])
-        self.assertFalse(intersectional_audit.disparities(table, max_gap=0.3).set_index("metric").loc["error_rate", "flag"])
+        self.assertFalse(faircheck.disparities(table, max_gap=0.3).set_index("metric").loc["error_rate", "flag"])
 
     def test_selection_rate_ratio(self):
-        table = intersectional_audit.group_table(toy_frame(), "y", "p", ["sex"], min_n=1)
-        row = intersectional_audit.disparities(table).set_index("metric").loc["selection_rate"]
+        table = faircheck.group_table(toy_frame(), "y", "p", ["sex"], min_n=1)
+        row = faircheck.disparities(table).set_index("metric").loc["selection_rate"]
         self.assertEqual(row["kind"], "ratio")
         self.assertAlmostEqual(row["value"], 0.25 / 0.5)
         self.assertTrue(row["flag"])
 
     def test_small_groups_are_excluded(self):
-        table = intersectional_audit.group_table(toy_frame(), "y", "p", ["sex", "race"], min_n=3)
-        gaps = intersectional_audit.disparities(table)
+        table = faircheck.group_table(toy_frame(), "y", "p", ["sex", "race"], min_n=3)
+        gaps = faircheck.disparities(table)
         self.assertNotIn("sex x race", set(gaps["level"]))
 
     def test_no_gap_when_groups_identical(self):
         df = pd.concat([toy_frame().assign(sex="A"), toy_frame().assign(sex="B")])
-        table = intersectional_audit.group_table(df, "y", "p", ["sex"], min_n=1)
-        self.assertFalse(intersectional_audit.disparities(table)["flag"].any())
+        table = faircheck.group_table(df, "y", "p", ["sex"], min_n=1)
+        self.assertFalse(faircheck.disparities(table)["flag"].any())
 
     def test_tpr_and_fpr_need_enough_positives_and_negatives(self):
         # Each sex group has 2 positives and 2 negatives.
-        table = intersectional_audit.group_table(toy_frame(), "y", "p", ["sex"], min_n=1)
-        strict = set(intersectional_audit.disparities(table, min_count=3)["metric"])
+        table = faircheck.group_table(toy_frame(), "y", "p", ["sex"], min_n=1)
+        strict = set(faircheck.disparities(table, min_count=3)["metric"])
         self.assertEqual(strict, {"error_rate", "selection_rate"})
-        loose = intersectional_audit.disparities(table, min_count=2).set_index("metric")
+        loose = faircheck.disparities(table, min_count=2).set_index("metric")
         self.assertIn("tpr", loose.index)
         self.assertEqual(loose.loc["tpr", "groups_compared"], 2)
 
     def test_negatives_are_counted(self):
-        r = intersectional_audit.rates([1, 0, 0, 0], [1, 1, 0, 0])
+        r = faircheck.rates([1, 0, 0, 0], [1, 1, 0, 0])
         self.assertEqual((r["positives"], r["negatives"]), (1, 3))
 
 
 class BootstrapAndCliTests(unittest.TestCase):
     def test_bootstrap_interval_is_ordered_and_reproducible(self):
         df = pd.concat([toy_frame()] * 20, ignore_index=True)
-        a = intersectional_audit.bootstrap_interval(df, "y", "p", ["sex"], n_boot=50, min_n=1, seed=1)
-        b = intersectional_audit.bootstrap_interval(df, "y", "p", ["sex"], n_boot=50, min_n=1, seed=1)
+        a = faircheck.bootstrap_interval(df, "y", "p", ["sex"], n_boot=50, min_n=1, seed=1)
+        b = faircheck.bootstrap_interval(df, "y", "p", ["sex"], n_boot=50, min_n=1, seed=1)
         self.assertEqual(a, b)
         self.assertLessEqual(a[0], a[1])
 
     def test_intervals_mark_uncertain_checks(self):
         df = pd.concat([toy_frame()] * 20, ignore_index=True)
-        table = intersectional_audit.group_table(df, "y", "p", ["sex"], min_n=1)
-        gaps = intersectional_audit.disparities(table, min_count=2)
-        with_ci = intersectional_audit.add_intervals(df, "y", "p", gaps, max_gap=0.25, min_n=1,
+        table = faircheck.group_table(df, "y", "p", ["sex"], min_n=1)
+        gaps = faircheck.disparities(table, min_count=2)
+        with_ci = faircheck.add_intervals(df, "y", "p", gaps, max_gap=0.25, min_n=1,
                                                      min_count=2, n_boot=100, seed=0)
         self.assertTrue({"ci_low", "ci_high", "uncertain"} <= set(with_ci.columns))
         self.assertTrue((with_ci["ci_low"] <= with_ci["ci_high"]).all())
@@ -137,7 +137,7 @@ class BootstrapAndCliTests(unittest.TestCase):
     def run_cli(self, *args):
         out = io.StringIO()
         with redirect_stdout(out):
-            code = intersectional_audit.main(list(args))
+            code = faircheck.main(list(args))
         return code, out.getvalue()
 
     def test_cli_report_and_exit_code(self):
@@ -166,7 +166,7 @@ class BootstrapAndCliTests(unittest.TestCase):
             path = Path(tmp) / "pred.csv"
             toy_frame().to_csv(path, index=False)
             with redirect_stdout(io.StringIO()), unittest.mock.patch("sys.stderr", io.StringIO()):
-                code = intersectional_audit.main([str(path), "--label", "y", "--pred", "p", "--attrs", "age"])
+                code = faircheck.main([str(path), "--label", "y", "--pred", "p", "--attrs", "age"])
             self.assertEqual(code, 2)
 
 

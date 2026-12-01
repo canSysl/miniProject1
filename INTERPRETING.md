@@ -1,4 +1,4 @@
-# Interpreting an intersectional audit report
+# Interpreting a FairCheck report
 
 The audit measures differences between groups. It does not decide whether a
 difference is unfair, legal or acceptable; that needs knowledge of the
