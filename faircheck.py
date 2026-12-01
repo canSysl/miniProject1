@@ -50,6 +50,16 @@ def validate_input(df: pd.DataFrame, label: str, pred: str, attrs: list[str]) ->
     return problems
 
 
+def missing_attribute_counts(df: pd.DataFrame, attrs: list[str]) -> dict[str, int]:
+    """Rows with a missing value per attribute (only attributes with at least one).
+
+    Such rows count in the overall row but are left out of every group that uses the
+    attribute, because pandas' groupby drops missing keys.
+    """
+    counts = {a: int(df[a].isna().sum()) for a in attrs}
+    return {a: n for a, n in counts.items() if n}
+
+
 def rates(y_true, y_pred) -> dict:
     y = np.asarray(y_true).astype(int)
     p = np.asarray(y_pred).astype(int)
@@ -176,7 +186,8 @@ def markdown_table(frame: pd.DataFrame, digits: int = 3) -> str:
     return "\n".join(lines)
 
 
-def build_report(table: pd.DataFrame, gaps: pd.DataFrame, settings: dict) -> str:
+def build_report(table: pd.DataFrame, gaps: pd.DataFrame, settings: dict,
+                 missing: dict[str, int] | None = None) -> str:
     flagged = gaps[gaps["flag"]]
     result = f"Result: {'FLAGGED' if len(flagged) else 'PASS'} ({len(flagged)} of {len(gaps)} checks flagged"
     if "uncertain" in gaps:
@@ -192,6 +203,10 @@ def build_report(table: pd.DataFrame, gaps: pd.DataFrame, settings: dict) -> str
     if len(small):
         parts += ["## Groups too small to compare",
                   ", ".join(f"{g} (n={n})" for g, n in zip(small["group"], small["n"]))]
+    if missing:
+        parts += ["## Rows with missing attribute values",
+                  ", ".join(f"{a}: {n} rows" for a, n in missing.items()) + ". These rows are part of "
+                  "the overall metrics but are left out of every group that uses the attribute."]
     parts += ["## How to read this report",
               "A flag means that a difference is larger than the chosen threshold. It is a reason to "
               "investigate, not proof of unfair treatment, and a PASS is not proof of fairness. TPR is only "
@@ -231,7 +246,7 @@ def main(argv=None) -> int:
         gaps = add_intervals(df, args.label, args.pred, gaps, args.max_gap, args.min_ratio,
                              args.min_n, args.min_count, args.bootstrap, args.seed)
         settings.update(bootstrap=args.bootstrap, seed=args.seed)
-    report = build_report(table, gaps, settings)
+    report = build_report(table, gaps, settings, missing_attribute_counts(df, args.attrs))
     if args.output:
         with open(args.output, "w", encoding="utf-8") as f:
             f.write(report)

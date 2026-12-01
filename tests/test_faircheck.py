@@ -209,5 +209,37 @@ class ValidationTests(unittest.TestCase):
             self.assertIn("must contain only 0 and 1", err.getvalue())
 
 
+class MissingAttributeTests(unittest.TestCase):
+    def frame_with_gap(self):
+        df = toy_frame()
+        df.loc[[0, 5], "race"] = None
+        return df
+
+    def test_counts_only_attributes_with_missing_values(self):
+        self.assertEqual(faircheck.missing_attribute_counts(self.frame_with_gap(), ["sex", "race"]),
+                         {"race": 2})
+        self.assertEqual(faircheck.missing_attribute_counts(toy_frame(), ["sex", "race"]), {})
+
+    def test_missing_rows_are_left_out_of_groups_but_not_overall(self):
+        table = faircheck.group_table(self.frame_with_gap(), "y", "p", ["race"], min_n=1)
+        self.assertEqual(table.loc[table["level"] == "overall", "n"].item(), 8)
+        self.assertEqual(table.loc[table["level"] == "race", "n"].sum(), 6)
+
+    def test_report_mentions_missing_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pred.csv"
+            self.frame_with_gap().to_csv(path, index=False)
+            with redirect_stdout(io.StringIO()) as out:
+                faircheck.main([str(path), "--label", "y", "--pred", "p", "--attrs", "sex", "race",
+                                "--min-n", "1"])
+            self.assertIn("## Rows with missing attribute values", out.getvalue())
+            self.assertIn("race: 2 rows", out.getvalue())
+
+    def test_report_has_no_missing_section_for_complete_data(self):
+        table = faircheck.group_table(toy_frame(), "y", "p", ["sex"], min_n=1)
+        report = faircheck.build_report(table, faircheck.disparities(table), {})
+        self.assertNotIn("missing attribute values", report)
+
+
 if __name__ == "__main__":
     unittest.main()

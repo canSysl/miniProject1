@@ -25,7 +25,7 @@ pip install -r requirements.txt
 |---|---|
 | `faircheck.py` | The toolkit (library functions and command-line interface) |
 | `INTERPRETING.md` | How to read a report, with a checklist |
-| `tests/test_faircheck.py` | Unit tests (24 tests) |
+| `tests/test_faircheck.py` | Unit tests (28 tests) |
 | `gap_detection_experiment.py` | Controlled simulation: is an injected subgroup gap detected? |
 | `adult_case_study.py` | Case study on the UCI Adult dataset (downloads it from OpenML) |
 | `crosscheck_fairlearn.py` | Compares our group metrics with Fairlearn's `MetricFrame` |
