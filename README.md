@@ -25,7 +25,7 @@ pip install -r requirements.txt
 |---|---|
 | `faircheck.py` | The toolkit (library functions and command-line interface) |
 | `INTERPRETING.md` | How to read a report, with a checklist |
-| `tests/test_faircheck.py` | Unit tests (28 tests) |
+| `tests/test_faircheck.py` | Unit tests (30 tests) |
 | `gap_detection_experiment.py` | Controlled simulation: is an injected subgroup gap detected? |
 | `adult_case_study.py` | Case study on the UCI Adult dataset (downloads it from OpenML) |
 | `crosscheck_fairlearn.py` | Compares our group metrics with Fairlearn's `MetricFrame` |
@@ -44,6 +44,11 @@ The command prints a Markdown report and exits with code 1 if any check is
 flagged (2 for invalid input, e.g. a missing column or a label/prediction
 column that is not 0/1), so it can be used as a test step in a pipeline.
 Read `INTERPRETING.md` before acting on the result.
+
+Add `--json report.json` to also write the result (overall verdict, settings, every
+check, with intervals when `--bootstrap` is used, small groups and rows with
+missing attributes) as JSON
+for other tools.
 
 ## What is checked
 

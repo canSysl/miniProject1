@@ -1,4 +1,5 @@
 import io
+import json
 import math
 import sys
 import tempfile
@@ -239,6 +240,36 @@ class MissingAttributeTests(unittest.TestCase):
         table = faircheck.group_table(toy_frame(), "y", "p", ["sex"], min_n=1)
         report = faircheck.build_report(table, faircheck.disparities(table), {})
         self.assertNotIn("missing attribute values", report)
+
+
+class JsonOutputTests(unittest.TestCase):
+    def test_summary_matches_disparities(self):
+        table = faircheck.group_table(toy_frame(), "y", "p", ["sex"], min_n=1)
+        gaps = faircheck.disparities(table, max_gap=0.2)
+        summary = faircheck.json_summary(table, gaps, {"max_gap": 0.2})
+        self.assertEqual(summary["result"], "FLAGGED")
+        self.assertEqual(summary["checks_total"], len(gaps))
+        self.assertEqual(summary["checks_flagged"], int(gaps["flag"].sum()))
+        error = next(c for c in summary["checks"] if c["metric"] == "error_rate")
+        self.assertAlmostEqual(error["value"], 0.25)
+        self.assertIs(error["flag"], True)
+
+    def test_cli_writes_strict_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_path, json_path = Path(tmp) / "pred.csv", Path(tmp) / "report.json"
+            df = toy_frame()
+            df.loc[0, "race"] = None
+            df.to_csv(csv_path, index=False)
+            with redirect_stdout(io.StringIO()):
+                code = faircheck.main([str(csv_path), "--label", "y", "--pred", "p", "--attrs", "sex", "race",
+                                       "--min-n", "2", "--json", str(json_path)])
+            text = json_path.read_text(encoding="utf-8")
+            self.assertNotIn("NaN", text)
+            data = json.loads(text)
+            self.assertEqual(code, 1 if data["result"] == "FLAGGED" else 0)
+            self.assertEqual(data["settings"]["min_n"], 2)
+            self.assertEqual(data["missing_attribute_rows"], {"race": 1})
+            self.assertTrue(all(g["n"] < 2 for g in data["small_groups"]))
 
 
 if __name__ == "__main__":

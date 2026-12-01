@@ -8,11 +8,12 @@ because a gap that hides in the single-attribute view can appear in a subgroup.
 Usage:
     python faircheck.py predictions.csv --label y_true --pred y_pred --attrs sex race
                         [--min-n 30] [--min-count 10] [--max-gap 0.05] [--min-ratio 0.8]
-                        [--bootstrap 200] [--seed 0] [-o report.md]
+                        [--bootstrap 200] [--seed 0] [-o report.md] [--json report.json]
 """
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from itertools import combinations
 
@@ -215,6 +216,24 @@ def build_report(table: pd.DataFrame, gaps: pd.DataFrame, settings: dict,
     return "\n\n".join(parts) + "\n"
 
 
+def json_summary(table: pd.DataFrame, gaps: pd.DataFrame, settings: dict,
+                 missing: dict[str, int] | None = None) -> dict:
+    """The audit result as plain JSON-serialisable data, for pipelines and other tools.
+
+    Undefined values (NaN) become null, so the output is strict JSON.
+    """
+    small = table[table["small"]]
+    return {
+        "result": "FLAGGED" if gaps["flag"].any() else "PASS",
+        "checks_flagged": int(gaps["flag"].sum()),
+        "checks_total": len(gaps),
+        "settings": settings,
+        "checks": json.loads(gaps.to_json(orient="records")),
+        "small_groups": [{"group": g, "n": int(n)} for g, n in zip(small["group"], small["n"])],
+        "missing_attribute_rows": missing or {},
+    }
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="faircheck", description="FairCheck: disaggregated and intersectional audit.")
     parser.add_argument("csv", help="CSV with true labels, predictions and group attributes")
@@ -230,6 +249,7 @@ def main(argv=None) -> int:
                         help="add 95%% bootstrap intervals from N resamples (default 0: off)")
     parser.add_argument("--seed", type=int, default=0, help="random seed for the bootstrap (default 0)")
     parser.add_argument("-o", "--output", help="write the Markdown report to this file")
+    parser.add_argument("--json", metavar="PATH", help="also write the result as JSON to this file")
     args = parser.parse_args(argv)
 
     df = pd.read_csv(args.csv)
@@ -246,10 +266,15 @@ def main(argv=None) -> int:
         gaps = add_intervals(df, args.label, args.pred, gaps, args.max_gap, args.min_ratio,
                              args.min_n, args.min_count, args.bootstrap, args.seed)
         settings.update(bootstrap=args.bootstrap, seed=args.seed)
-    report = build_report(table, gaps, settings, missing_attribute_counts(df, args.attrs))
+    missing = missing_attribute_counts(df, args.attrs)
+    report = build_report(table, gaps, settings, missing)
     if args.output:
         with open(args.output, "w", encoding="utf-8") as f:
             f.write(report)
+    if args.json:
+        with open(args.json, "w", encoding="utf-8") as f:
+            json.dump(json_summary(table, gaps, settings, missing), f, indent=2)
+            f.write("\n")
     print(report)
     return 1 if gaps["flag"].any() else 0
 
