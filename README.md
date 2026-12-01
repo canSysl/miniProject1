@@ -1,5 +1,7 @@
 # FairCheck: an intersectional performance audit toolkit
 
+[![tests](https://github.com/canSysl/miniProject1/actions/workflows/tests.yml/badge.svg)](https://github.com/canSysl/miniProject1/actions/workflows/tests.yml)
+
 A small, reusable test suite for checking performance differences of a binary
 classifier across groups and their intersections (for example sex x race).
 SEN3999 Mini Project, Fall 2026-2027.
@@ -47,8 +49,7 @@ Read `INTERPRETING.md` before acting on the result.
 
 Add `--json report.json` to also write the result (overall verdict, settings, every
 check, with intervals when `--bootstrap` is used, small groups and rows with
-missing attributes) as JSON
-for other tools.
+missing attributes) as JSON for other tools.
 
 ## What is checked
 
@@ -74,5 +75,6 @@ python adult_case_study.py
 python crosscheck_fairlearn.py
 ```
 
-All scripts use fixed random seeds. The data is downloaded to `data/`, which is not
-part of the repository. UCI Adult is licensed CC BY 4.0.
+The unit tests and a command-line smoke test run on GitHub Actions (Python 3.10 to
+3.12) for every push to `main`. All scripts use fixed random seeds. The data is
+downloaded to `data/`, which is not part of the repository. UCI Adult is licensed CC BY 4.0.
