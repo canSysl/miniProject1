@@ -1,8 +1,8 @@
 """Case study: audit two simple income classifiers trained on the UCI Adult dataset.
 
 Downloads Adult (OpenML id "adult", version 2, CC BY 4.0), trains a logistic
-regression and a decision tree, saves test-set predictions, and runs FairCheck
-on sex, race and their intersection.
+regression and a decision tree, saves test-set predictions, and runs the
+intersectional audit on sex, race and their intersection.
 
 Usage:
     python adult_case_study.py
@@ -20,7 +20,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
-import faircheck
+import intersectional_audit
 
 SEED = 42
 OUT = Path("results")
@@ -52,9 +52,9 @@ def main() -> None:
         frame = X_test[ATTRS].astype(str).assign(y_true=y_test.values, y_pred=model.predict(X_test))
         frame.to_csv(OUT / f"adult_{name}_predictions.csv", index=False)
 
-        table = faircheck.group_table(frame, "y_true", "y_pred", ATTRS, min_n=30)
-        gaps = faircheck.disparities(table, max_gap=0.05, min_ratio=0.8)
-        report = faircheck.build_report(table, gaps, {"model": name, "min_n": 30, "max_gap": 0.05, "min_ratio": 0.8})
+        table = intersectional_audit.group_table(frame, "y_true", "y_pred", ATTRS, min_n=30)
+        gaps = intersectional_audit.disparities(table, max_gap=0.05, min_ratio=0.8)
+        report = intersectional_audit.build_report(table, gaps, {"model": name, "min_n": 30, "max_gap": 0.05, "min_ratio": 0.8})
         (OUT / f"adult_{name}_report.md").write_text(report, encoding="utf-8")
         table.to_csv(OUT / f"adult_{name}_groups.csv", index=False)
         gaps.to_csv(OUT / f"adult_{name}_gaps.csv", index=False)
@@ -64,7 +64,7 @@ def main() -> None:
               f"{int(gaps['flag'].sum())} of {len(gaps)} checks flagged")
         print(gaps.to_string(index=False))
         for attrs in (["sex"], ["race"], ["sex", "race"]):
-            low, high = faircheck.bootstrap_gap(frame, "y_true", "y_pred", attrs, "error_rate", n_boot=300, seed=SEED)
+            low, high = intersectional_audit.bootstrap_gap(frame, "y_true", "y_pred", attrs, "error_rate", n_boot=300, seed=SEED)
             print(f"bootstrap 95% CI of error-rate gap for {' x '.join(attrs)}: [{low:.3f}, {high:.3f}]")
 
         if name == "logreg":

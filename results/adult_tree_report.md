@@ -1,4 +1,4 @@
-# FairCheck audit report
+# Intersectional audit report
 
 Settings: model=tree, min_n=30, max_gap=0.05, min_ratio=0.8
 

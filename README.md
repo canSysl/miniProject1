@@ -1,4 +1,4 @@
-# FairCheck Toolkit
+# Intersectional Audit Toolkit
 
 A small, reusable test suite for checking performance differences of a binary
 classifier across groups and their intersections (for example sex x race).
@@ -19,9 +19,9 @@ pip install pandas numpy scikit-learn matplotlib
 
 | File | Purpose |
 |---|---|
-| `faircheck.py` | The toolkit (library functions and command-line interface) |
-| `tests/test_faircheck.py` | Unit tests (13 tests) |
-| `evaluate_detection.py` | Controlled simulation: is an injected subgroup gap detected? |
+| `intersectional_audit.py` | The toolkit (library functions and command-line interface) |
+| `tests/test_intersectional_audit.py` | Unit tests (13 tests) |
+| `gap_detection_experiment.py` | Controlled simulation: is an injected subgroup gap detected? |
 | `adult_case_study.py` | Case study on the UCI Adult dataset (downloads it from OpenML) |
 | `results/` | Predictions, group tables, gap tables, reports and figure from the case study |
 
@@ -31,7 +31,7 @@ Your CSV needs one column with the true label (0/1), one with the prediction (0/
 and one column per group attribute.
 
 ```
-python faircheck.py results/adult_logreg_predictions.csv --label y_true --pred y_pred --attrs sex race -o report.md
+python intersectional_audit.py results/adult_logreg_predictions.csv --label y_true --pred y_pred --attrs sex race -o report.md
 ```
 
 The command prints a Markdown report and exits with code 1 if any check is
@@ -54,6 +54,6 @@ Groups with fewer than `--min-n` rows (default 30) are reported but not compared
 
 ```
 python -m unittest discover -s tests
-python evaluate_detection.py
+python gap_detection_experiment.py
 python adult_case_study.py
 ```
