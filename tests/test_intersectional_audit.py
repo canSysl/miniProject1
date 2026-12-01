@@ -94,14 +94,45 @@ class DisparityTests(unittest.TestCase):
         table = intersectional_audit.group_table(df, "y", "p", ["sex"], min_n=1)
         self.assertFalse(intersectional_audit.disparities(table)["flag"].any())
 
+    def test_tpr_and_fpr_need_enough_positives_and_negatives(self):
+        # Each sex group has 2 positives and 2 negatives.
+        table = intersectional_audit.group_table(toy_frame(), "y", "p", ["sex"], min_n=1)
+        strict = set(intersectional_audit.disparities(table, min_count=3)["metric"])
+        self.assertEqual(strict, {"error_rate", "selection_rate"})
+        loose = intersectional_audit.disparities(table, min_count=2).set_index("metric")
+        self.assertIn("tpr", loose.index)
+        self.assertEqual(loose.loc["tpr", "groups_compared"], 2)
+
+    def test_negatives_are_counted(self):
+        r = intersectional_audit.rates([1, 0, 0, 0], [1, 1, 0, 0])
+        self.assertEqual((r["positives"], r["negatives"]), (1, 3))
+
 
 class BootstrapAndCliTests(unittest.TestCase):
     def test_bootstrap_interval_is_ordered_and_reproducible(self):
         df = pd.concat([toy_frame()] * 20, ignore_index=True)
-        a = intersectional_audit.bootstrap_gap(df, "y", "p", ["sex"], n_boot=50, min_n=1, seed=1)
-        b = intersectional_audit.bootstrap_gap(df, "y", "p", ["sex"], n_boot=50, min_n=1, seed=1)
+        a = intersectional_audit.bootstrap_interval(df, "y", "p", ["sex"], n_boot=50, min_n=1, seed=1)
+        b = intersectional_audit.bootstrap_interval(df, "y", "p", ["sex"], n_boot=50, min_n=1, seed=1)
         self.assertEqual(a, b)
         self.assertLessEqual(a[0], a[1])
+
+    def test_intervals_mark_uncertain_checks(self):
+        df = pd.concat([toy_frame()] * 20, ignore_index=True)
+        table = intersectional_audit.group_table(df, "y", "p", ["sex"], min_n=1)
+        gaps = intersectional_audit.disparities(table, min_count=2)
+        with_ci = intersectional_audit.add_intervals(df, "y", "p", gaps, max_gap=0.25, min_n=1,
+                                                     min_count=2, n_boot=100, seed=0)
+        self.assertTrue({"ci_low", "ci_high", "uncertain"} <= set(with_ci.columns))
+        self.assertTrue((with_ci["ci_low"] <= with_ci["ci_high"]).all())
+        by_metric = with_ci.set_index("metric")
+        # The error-rate gap is exactly at the threshold, so its interval contains it.
+        self.assertTrue(by_metric.loc["error_rate", "uncertain"])
+        # The FPR gap (0.5) is far above the threshold, so it is not uncertain.
+        self.assertFalse(by_metric.loc["fpr", "uncertain"])
+        # The TPR gap is 0, but the interval of a largest absolute gap lies above 0:
+        # the bootstrap of a max-min statistic is biased upwards.
+        self.assertEqual(by_metric.loc["tpr", "value"], 0)
+        self.assertGreater(by_metric.loc["tpr", "ci_low"], 0)
 
     def run_cli(self, *args):
         out = io.StringIO()
@@ -119,6 +150,16 @@ class BootstrapAndCliTests(unittest.TestCase):
             code, _ = self.run_cli(str(path), "--label", "y", "--pred", "p", "--attrs", "sex",
                                    "--min-n", "1", "--max-gap", "0.9", "--min-ratio", "0.1")
             self.assertEqual(code, 0)
+
+    def test_cli_bootstrap_option(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pred.csv"
+            pd.concat([toy_frame()] * 10).to_csv(path, index=False)
+            code, out = self.run_cli(str(path), "--label", "y", "--pred", "p", "--attrs", "sex",
+                                     "--min-n", "1", "--bootstrap", "20", "--seed", "3")
+            self.assertEqual(code, 1)
+            self.assertIn("ci_low", out)
+            self.assertIn("bootstrap=20, seed=3", out)
 
     def test_cli_missing_column(self):
         with tempfile.TemporaryDirectory() as tmp:

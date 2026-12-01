@@ -7,7 +7,8 @@ because a gap that hides in the single-attribute view can appear in a subgroup.
 
 Usage:
     python intersectional_audit.py predictions.csv --label y_true --pred y_pred --attrs sex race
-                        [--min-n 30] [--max-gap 0.05] [--min-ratio 0.8] [-o report.md]
+                        [--min-n 30] [--min-count 10] [--max-gap 0.05] [--min-ratio 0.8]
+                        [--bootstrap 200] [--seed 0] [-o report.md]
 """
 from __future__ import annotations
 
@@ -19,6 +20,10 @@ import numpy as np
 import pandas as pd
 
 GAP_METRICS = ["error_rate", "tpr", "fpr"]
+HIGHER_IS_WORSE = {"error_rate", "fpr"}
+# TPR is computed from the positive rows only and FPR from the negative rows only,
+# so a group is compared on these metrics only when that count is large enough.
+DENOMINATOR = {"tpr": "positives", "fpr": "negatives"}
 
 
 def rates(y_true, y_pred) -> dict:
@@ -36,6 +41,7 @@ def rates(y_true, y_pred) -> dict:
     return {
         "n": n,
         "positives": tp + fn,
+        "negatives": fp + tn,
         "error_rate": div(fp + fn, n),
         "tpr": div(tp, tp + fn),
         "fpr": div(fp, fp + tn),
@@ -43,56 +49,97 @@ def rates(y_true, y_pred) -> dict:
     }
 
 
+def _level_rows(df: pd.DataFrame, label: str, pred: str, combo) -> list[dict]:
+    rows = []
+    for key, part in df.groupby(list(combo), observed=True):
+        key = key if isinstance(key, tuple) else (key,)
+        name = " & ".join(f"{a}={v}" for a, v in zip(combo, key))
+        rows.append({"level": " x ".join(combo), "group": name, **rates(part[label], part[pred])})
+    return rows
+
+
 def group_table(df: pd.DataFrame, label: str, pred: str, attrs: list[str], min_n: int = 30) -> pd.DataFrame:
     """Metrics for the whole set, each attribute, and each intersection of attributes."""
     rows = [{"level": "overall", "group": "all", **rates(df[label], df[pred])}]
     for k in range(1, len(attrs) + 1):
         for combo in combinations(attrs, k):
-            for key, part in df.groupby(list(combo), observed=True):
-                key = key if isinstance(key, tuple) else (key,)
-                name = " & ".join(f"{a}={v}" for a, v in zip(combo, key))
-                rows.append({"level": " x ".join(combo), "group": name, **rates(part[label], part[pred])})
+            rows += _level_rows(df, label, pred, combo)
     table = pd.DataFrame(rows)
     table["small"] = table["n"] < min_n
     return table
 
 
-def disparities(table: pd.DataFrame, max_gap: float = 0.05, min_ratio: float = 0.8) -> pd.DataFrame:
+def _statistic(part: pd.DataFrame, metric: str, min_count: int):
+    """Largest gap (or selection-rate ratio) among the groups that are comparable on `metric`.
+
+    Returns (value, worst_group, best_group, groups_compared), or None if fewer than two
+    groups can be compared.
+    """
+    ok = ~part["small"] & part[metric].notna()
+    if metric in DENOMINATOR:
+        ok &= part[DENOMINATOR[metric]] >= min_count
+    values = part[ok]
+    if len(values) < 2:
+        return None
+    if metric in HIGHER_IS_WORSE:
+        worst, best = values[metric].idxmax(), values[metric].idxmin()
+    else:
+        worst, best = values[metric].idxmin(), values[metric].idxmax()
+    if metric == "selection_rate":
+        high = values.loc[best, metric]
+        value = values.loc[worst, metric] / high if high else float("nan")
+    else:
+        value = abs(values.loc[worst, metric] - values.loc[best, metric])
+    return value, values.loc[worst, "group"], values.loc[best, "group"], len(values)
+
+
+def disparities(table: pd.DataFrame, max_gap: float = 0.05, min_ratio: float = 0.8,
+                min_count: int = 10) -> pd.DataFrame:
     """Largest gap per level and metric among groups that are large enough to compare."""
     rows = []
-    for level, part in table[(table["level"] != "overall") & ~table["small"]].groupby("level", sort=False):
+    for level, part in table[table["level"] != "overall"].groupby("level", sort=False):
         for metric in GAP_METRICS + ["selection_rate"]:
-            values = part[["group", metric]].dropna()
-            if len(values) < 2:
+            stat = _statistic(part, metric, min_count)
+            if stat is None:
                 continue
-            worst = values.loc[values[metric].idxmax() if metric in ("error_rate", "fpr") else values[metric].idxmin()]
-            best = values.loc[values[metric].idxmin() if metric in ("error_rate", "fpr") else values[metric].idxmax()]
-            if metric == "selection_rate":
-                low, high = values[metric].min(), values[metric].max()
-                score = low / high if high else float("nan")
-                flagged = score < min_ratio
-                kind = "ratio"
-            else:
-                score = abs(worst[metric] - best[metric])
-                flagged = score > max_gap
-                kind = "gap"
-            rows.append({"level": level, "metric": metric, "kind": kind, "value": score,
-                         "worst_group": worst["group"], "best_group": best["group"], "flag": bool(flagged)})
-    return pd.DataFrame(rows, columns=["level", "metric", "kind", "value", "worst_group", "best_group", "flag"])
+            value, worst, best, compared = stat
+            kind = "ratio" if metric == "selection_rate" else "gap"
+            flagged = value < min_ratio if kind == "ratio" else value > max_gap
+            rows.append({"level": level, "metric": metric, "kind": kind, "value": value,
+                         "worst_group": worst, "best_group": best,
+                         "groups_compared": compared, "flag": bool(flagged)})
+    return pd.DataFrame(rows, columns=["level", "metric", "kind", "value", "worst_group",
+                                       "best_group", "groups_compared", "flag"])
 
 
-def bootstrap_gap(df, label, pred, attrs, metric="error_rate", min_n=30, n_boot=200, seed=0):
-    """95% bootstrap interval of the largest gap in `metric` across groups of `attrs`."""
+def bootstrap_interval(df, label, pred, attrs, metric="error_rate", min_n=30, min_count=10,
+                       n_boot=200, seed=0):
+    """95% bootstrap interval of the statistic `disparities` reports for `attrs` and `metric`."""
     rng = np.random.default_rng(seed)
-    gaps = []
+    values = []
     for _ in range(n_boot):
         sample = df.iloc[rng.integers(0, len(df), len(df))]
-        values = [rates(part[label], part[pred])[metric]
-                  for _, part in sample.groupby(list(attrs), observed=True) if len(part) >= min_n]
-        values = [v for v in values if not np.isnan(v)]
-        if len(values) >= 2:
-            gaps.append(max(values) - min(values))
-    return float(np.percentile(gaps, 2.5)), float(np.percentile(gaps, 97.5))
+        part = pd.DataFrame(_level_rows(sample, label, pred, attrs))
+        part["small"] = part["n"] < min_n
+        stat = _statistic(part, metric, min_count)
+        if stat is not None and not np.isnan(stat[0]):
+            values.append(stat[0])
+    if not values:
+        return float("nan"), float("nan")
+    return float(np.percentile(values, 2.5)), float(np.percentile(values, 97.5))
+
+
+def add_intervals(df, label, pred, gaps, max_gap=0.05, min_ratio=0.8, min_n=30, min_count=10,
+                  n_boot=200, seed=0) -> pd.DataFrame:
+    """Add a bootstrap interval to every check and mark checks whose interval contains the threshold."""
+    gaps = gaps.copy()
+    intervals = [bootstrap_interval(df, label, pred, row.level.split(" x "), row.metric,
+                                    min_n, min_count, n_boot, seed) for row in gaps.itertuples()]
+    gaps["ci_low"] = [low for low, _ in intervals]
+    gaps["ci_high"] = [high for _, high in intervals]
+    threshold = np.where(gaps["kind"] == "ratio", min_ratio, max_gap)
+    gaps["uncertain"] = (gaps["ci_low"] <= threshold) & (threshold <= gaps["ci_high"])
+    return gaps
 
 
 def markdown_table(frame: pd.DataFrame, digits: int = 3) -> str:
@@ -107,17 +154,25 @@ def markdown_table(frame: pd.DataFrame, digits: int = 3) -> str:
 
 def build_report(table: pd.DataFrame, gaps: pd.DataFrame, settings: dict) -> str:
     flagged = gaps[gaps["flag"]]
-    small = table[table["small"]]
+    result = f"Result: {'FLAGGED' if len(flagged) else 'PASS'} ({len(flagged)} of {len(gaps)} checks flagged"
+    if "uncertain" in gaps:
+        result += f"; uncertain, i.e. interval contains the threshold: {int(gaps['uncertain'].sum())}"
     parts = [
         "# Intersectional audit report",
         "Settings: " + ", ".join(f"{k}={v}" for k, v in settings.items()),
-        f"Result: {'FLAGGED' if len(flagged) else 'PASS'} ({len(flagged)} of {len(gaps)} checks flagged)",
+        result + ")",
         "## Group metrics", markdown_table(table),
         "## Disparities", markdown_table(gaps),
     ]
+    small = table[table["small"]]
     if len(small):
         parts += ["## Groups too small to compare",
                   ", ".join(f"{g} (n={n})" for g, n in zip(small["group"], small["n"]))]
+    parts += ["## How to read this report",
+              "A flag means that a difference is larger than the chosen threshold. It is a reason to "
+              "investigate, not proof of unfair treatment, and a PASS is not proof of fairness. TPR is only "
+              "compared for groups with at least min_count positives and FPR for groups with at least "
+              "min_count negatives. See INTERPRETING.md."]
     return "\n\n".join(parts) + "\n"
 
 
@@ -128,8 +183,13 @@ def main(argv=None) -> int:
     parser.add_argument("--pred", required=True)
     parser.add_argument("--attrs", nargs="+", required=True)
     parser.add_argument("--min-n", type=int, default=30, help="minimum group size to compare (default 30)")
+    parser.add_argument("--min-count", type=int, default=10,
+                        help="minimum positives for TPR and negatives for FPR (default 10)")
     parser.add_argument("--max-gap", type=float, default=0.05, help="largest allowed rate gap (default 0.05)")
     parser.add_argument("--min-ratio", type=float, default=0.8, help="smallest allowed selection-rate ratio (default 0.8)")
+    parser.add_argument("--bootstrap", type=int, default=0, metavar="N",
+                        help="add 95%% bootstrap intervals from N resamples (default 0: off)")
+    parser.add_argument("--seed", type=int, default=0, help="random seed for the bootstrap (default 0)")
     parser.add_argument("-o", "--output", help="write the Markdown report to this file")
     args = parser.parse_args(argv)
 
@@ -139,8 +199,14 @@ def main(argv=None) -> int:
         print(f"error: columns not found: {', '.join(missing)}", file=sys.stderr)
         return 2
     table = group_table(df, args.label, args.pred, args.attrs, args.min_n)
-    gaps = disparities(table, args.max_gap, args.min_ratio)
-    report = build_report(table, gaps, {"min_n": args.min_n, "max_gap": args.max_gap, "min_ratio": args.min_ratio})
+    gaps = disparities(table, args.max_gap, args.min_ratio, args.min_count)
+    settings = {"min_n": args.min_n, "min_count": args.min_count, "max_gap": args.max_gap,
+                "min_ratio": args.min_ratio}
+    if args.bootstrap:
+        gaps = add_intervals(df, args.label, args.pred, gaps, args.max_gap, args.min_ratio,
+                             args.min_n, args.min_count, args.bootstrap, args.seed)
+        settings.update(bootstrap=args.bootstrap, seed=args.seed)
+    report = build_report(table, gaps, settings)
     if args.output:
         with open(args.output, "w", encoding="utf-8") as f:
             f.write(report)

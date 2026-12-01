@@ -2,7 +2,9 @@
 
 Downloads Adult (OpenML id "adult", version 2, CC BY 4.0), trains a logistic
 regression and a decision tree, saves test-set predictions, and runs the
-intersectional audit on sex, race and their intersection.
+intersectional audit on sex, race and their intersection. Each model is audited
+twice: with the group-size rule only (min_count=1, the Upload #2 behaviour) and
+with the metric-specific minimum count (min_count=10), with bootstrap intervals.
 
 Usage:
     python adult_case_study.py
@@ -20,11 +22,13 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
-import intersectional_audit
+import intersectional_audit as audit
 
 SEED = 42
 OUT = Path("results")
 ATTRS = ["sex", "race"]
+SETTINGS = {"min_n": 30, "min_count": 10, "max_gap": 0.05, "min_ratio": 0.8}
+N_BOOT = 300
 
 
 def main() -> None:
@@ -52,20 +56,24 @@ def main() -> None:
         frame = X_test[ATTRS].astype(str).assign(y_true=y_test.values, y_pred=model.predict(X_test))
         frame.to_csv(OUT / f"adult_{name}_predictions.csv", index=False)
 
-        table = intersectional_audit.group_table(frame, "y_true", "y_pred", ATTRS, min_n=30)
-        gaps = intersectional_audit.disparities(table, max_gap=0.05, min_ratio=0.8)
-        report = intersectional_audit.build_report(table, gaps, {"model": name, "min_n": 30, "max_gap": 0.05, "min_ratio": 0.8})
+        table = audit.group_table(frame, "y_true", "y_pred", ATTRS, min_n=SETTINGS["min_n"])
+        size_only = audit.disparities(table, SETTINGS["max_gap"], SETTINGS["min_ratio"], min_count=1)
+        gaps = audit.disparities(table, SETTINGS["max_gap"], SETTINGS["min_ratio"], SETTINGS["min_count"])
+        gaps = audit.add_intervals(frame, "y_true", "y_pred", gaps, SETTINGS["max_gap"], SETTINGS["min_ratio"],
+                                   SETTINGS["min_n"], SETTINGS["min_count"], N_BOOT, SEED)
+        report = audit.build_report(table, gaps, {"model": name, **SETTINGS, "bootstrap": N_BOOT, "seed": SEED})
         (OUT / f"adult_{name}_report.md").write_text(report, encoding="utf-8")
         table.to_csv(OUT / f"adult_{name}_groups.csv", index=False)
         gaps.to_csv(OUT / f"adult_{name}_gaps.csv", index=False)
 
         overall = table.iloc[0]
-        print(f"\n== {name}: overall error {overall['error_rate']:.3f}, "
-              f"{int(gaps['flag'].sum())} of {len(gaps)} checks flagged")
+        print(f"\n== {name}: overall error {overall['error_rate']:.3f}")
+        print(f"group-size rule only: {int(size_only['flag'].sum())} of {len(size_only)} checks flagged")
+        print(f"with min_count={SETTINGS['min_count']}: {int(gaps['flag'].sum())} of {len(gaps)} checks flagged, "
+              f"{int(gaps['uncertain'].sum())} uncertain")
+        print("size-only intersectional checks:")
+        print(size_only[size_only["level"] == "sex x race"].to_string(index=False))
         print(gaps.to_string(index=False))
-        for attrs in (["sex"], ["race"], ["sex", "race"]):
-            low, high = intersectional_audit.bootstrap_gap(frame, "y_true", "y_pred", attrs, "error_rate", n_boot=300, seed=SEED)
-            print(f"bootstrap 95% CI of error-rate gap for {' x '.join(attrs)}: [{low:.3f}, {high:.3f}]")
 
         if name == "logreg":
             inter = table[table["level"] == "sex x race"].sort_values("error_rate")
@@ -77,7 +85,6 @@ def main() -> None:
             ax.legend(loc="lower right")
             fig.tight_layout()
             fig.savefig(OUT / "adult_logreg_intersectional_error.png", dpi=200)
-            print(inter[["group", "n", "error_rate", "tpr", "fpr", "selection_rate", "small"]].to_string(index=False))
 
 
 if __name__ == "__main__":

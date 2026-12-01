@@ -1,13 +1,13 @@
-level,metric,kind,value,worst_group,best_group,flag
-sex,error_rate,gap,0.10904235942265952,sex=Male,sex=Female,True
-sex,tpr,gap,0.1035567177813202,sex=Female,sex=Male,True
-sex,fpr,gap,0.0666724805840514,sex=Male,sex=Female,True
-sex,selection_rate,ratio,0.3074341380080752,sex=Female,sex=Male,True
-race,error_rate,gap,0.11047726177085007,race=Asian-Pac-Islander,race=Amer-Indian-Eskimo,True
-race,tpr,gap,0.32386363636363635,race=Other,race=Amer-Indian-Eskimo,True
-race,fpr,gap,0.08438875264554707,race=Asian-Pac-Islander,race=Other,True
-race,selection_rate,ratio,0.21717451523545706,race=Other,race=Asian-Pac-Islander,True
-sex x race,error_rate,gap,0.18085552526735166,sex=Male & race=Asian-Pac-Islander,sex=Female & race=Other,True
-sex x race,tpr,gap,0.7777777777777778,sex=Female & race=Other,sex=Male & race=Amer-Indian-Eskimo,True
-sex x race,fpr,gap,0.1402439024390244,sex=Male & race=Asian-Pac-Islander,sex=Female & race=Amer-Indian-Eskimo,True
-sex x race,selection_rate,ratio,0.0,sex=Female & race=Other,sex=Male & race=Asian-Pac-Islander,True
+level,metric,kind,value,worst_group,best_group,groups_compared,flag,ci_low,ci_high,uncertain
+sex,error_rate,gap,0.10904235942265952,sex=Male,sex=Female,2,True,0.09727145467153539,0.11982258477357195,False
+sex,tpr,gap,0.1035567177813202,sex=Female,sex=Male,2,True,0.06043243274980716,0.14769755227488565,False
+sex,fpr,gap,0.0666724805840514,sex=Male,sex=Female,2,True,0.057852036401437934,0.07526905908251001,False
+sex,selection_rate,ratio,0.3074341380080752,sex=Female,sex=Male,2,True,0.27897519119850156,0.3421334636161568,False
+race,error_rate,gap,0.11047726177085007,race=Asian-Pac-Islander,race=Amer-Indian-Eskimo,5,True,0.07965000734416482,0.1645991252992531,False
+race,tpr,gap,0.32386363636363635,race=Other,race=Amer-Indian-Eskimo,5,True,0.09769708914493634,0.6320738636363636,False
+race,fpr,gap,0.08438875264554707,race=Asian-Pac-Islander,race=Other,5,True,0.0568042328042328,0.1319623446195454,False
+race,selection_rate,ratio,0.21717451523545706,race=Other,race=Asian-Pac-Islander,5,True,0.06871297296597945,0.3721121807470434,False
+sex x race,error_rate,gap,0.18085552526735166,sex=Male & race=Asian-Pac-Islander,sex=Female & race=Other,10,True,0.14878787860514073,0.24284551794815984,False
+sex x race,tpr,gap,0.2666666666666666,sex=Male & race=Other,sex=Male & race=Asian-Pac-Islander,7,True,0.17446980331760728,0.6403058361391694,False
+sex x race,fpr,gap,0.1402439024390244,sex=Male & race=Asian-Pac-Islander,sex=Female & race=Amer-Indian-Eskimo,10,True,0.09019304934173603,0.19399686520376172,False
+sex x race,selection_rate,ratio,0.0,sex=Female & race=Other,sex=Male & race=Asian-Pac-Islander,10,True,0.0,0.1439890795631824,False
