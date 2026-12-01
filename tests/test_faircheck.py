@@ -170,5 +170,44 @@ class BootstrapAndCliTests(unittest.TestCase):
             self.assertEqual(code, 2)
 
 
+class ValidationTests(unittest.TestCase):
+    def test_valid_input_has_no_problems(self):
+        self.assertEqual(faircheck.validate_input(toy_frame(), "y", "p", ["sex", "race"]), [])
+
+    def test_float_zero_one_is_accepted(self):
+        df = toy_frame().astype({"y": float, "p": float})
+        self.assertEqual(faircheck.validate_input(df, "y", "p", ["sex"]), [])
+
+    def test_non_binary_values_are_rejected(self):
+        df = toy_frame()
+        df.loc[0, "p"] = 2
+        problems = faircheck.validate_input(df, "y", "p", ["sex"])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("'p' must contain only 0 and 1", problems[0])
+
+    def test_text_labels_are_rejected(self):
+        df = toy_frame().assign(y=lambda d: d["y"].map({1: "yes", 0: "no"}))
+        self.assertIn("'y' must contain only 0 and 1", faircheck.validate_input(df, "y", "p", ["sex"])[0])
+
+    def test_missing_labels_are_rejected(self):
+        df = toy_frame().astype({"y": float})
+        df.loc[[0, 1], "y"] = float("nan")
+        self.assertIn("2 missing values", faircheck.validate_input(df, "y", "p", ["sex"])[0])
+
+    def test_empty_input_is_rejected(self):
+        self.assertEqual(faircheck.validate_input(toy_frame().iloc[:0], "y", "p", ["sex"]),
+                         ["the input has no rows"])
+
+    def test_cli_rejects_non_binary_predictions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pred.csv"
+            toy_frame().assign(p=lambda d: d["p"] * 3).to_csv(path, index=False)
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), unittest.mock.patch("sys.stderr", err):
+                code = faircheck.main([str(path), "--label", "y", "--pred", "p", "--attrs", "sex"])
+            self.assertEqual(code, 2)
+            self.assertIn("must contain only 0 and 1", err.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -26,6 +26,30 @@ HIGHER_IS_WORSE = {"error_rate", "fpr"}
 DENOMINATOR = {"tpr": "positives", "fpr": "negatives"}
 
 
+def validate_input(df: pd.DataFrame, label: str, pred: str, attrs: list[str]) -> list[str]:
+    """Problems that make an audit of `df` meaningless; an empty list means the input is usable.
+
+    The label and prediction columns must hold only 0 and 1: any other value would be
+    counted silently as a negative (or fail deep inside the metric code).
+    """
+    missing = [c for c in [label, pred, *attrs] if c not in df.columns]
+    if missing:
+        return [f"columns not found: {', '.join(missing)}"]
+    if df.empty:
+        return ["the input has no rows"]
+    problems = []
+    for column in dict.fromkeys([label, pred]):
+        values = df[column]
+        if values.isna().any():
+            problems.append(f"column '{column}' has {int(values.isna().sum())} missing values")
+        bad = values.dropna()
+        bad = bad[~bad.isin([0, 1])]
+        if len(bad):
+            examples = ", ".join(map(repr, bad.unique()[:3].tolist()))
+            problems.append(f"column '{column}' must contain only 0 and 1 (found {examples})")
+    return problems
+
+
 def rates(y_true, y_pred) -> dict:
     y = np.asarray(y_true).astype(int)
     p = np.asarray(y_pred).astype(int)
@@ -194,9 +218,10 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     df = pd.read_csv(args.csv)
-    missing = [c for c in [args.label, args.pred, *args.attrs] if c not in df.columns]
-    if missing:
-        print(f"error: columns not found: {', '.join(missing)}", file=sys.stderr)
+    problems = validate_input(df, args.label, args.pred, args.attrs)
+    if problems:
+        for problem in problems:
+            print(f"error: {problem}", file=sys.stderr)
         return 2
     table = group_table(df, args.label, args.pred, args.attrs, args.min_n)
     gaps = disparities(table, args.max_gap, args.min_ratio, args.min_count)

@@ -25,7 +25,7 @@ pip install -r requirements.txt
 |---|---|
 | `faircheck.py` | The toolkit (library functions and command-line interface) |
 | `INTERPRETING.md` | How to read a report, with a checklist |
-| `tests/test_faircheck.py` | Unit tests (17 tests) |
+| `tests/test_faircheck.py` | Unit tests (24 tests) |
 | `gap_detection_experiment.py` | Controlled simulation: is an injected subgroup gap detected? |
 | `adult_case_study.py` | Case study on the UCI Adult dataset (downloads it from OpenML) |
 | `crosscheck_fairlearn.py` | Compares our group metrics with Fairlearn's `MetricFrame` |
@@ -41,7 +41,8 @@ python faircheck.py results/adult_logreg_predictions.csv --label y_true --pred y
 ```
 
 The command prints a Markdown report and exits with code 1 if any check is
-flagged (2 for invalid input), so it can be used as a test step in a pipeline.
+flagged (2 for invalid input, e.g. a missing column or a label/prediction
+column that is not 0/1), so it can be used as a test step in a pipeline.
 Read `INTERPRETING.md` before acting on the result.
 
 ## What is checked
